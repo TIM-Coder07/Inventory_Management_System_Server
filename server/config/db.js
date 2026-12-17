@@ -7,13 +7,13 @@ const connectDB = async () => {
       process.env.MONGODB_URI
     );
 
-    console.log("✅ MongoDB Connected Successfully!");
+    console.log("MongoDB Connected Successfully!");
     console.log("Database:", connection.connection.name);
+
   } catch (error) {
-    console.error("❌ MongoDB Connection Failed:", error.message);
-    process.exit(1);
+    console.error("MongoDB Connection Failed:", error.message);
+    throw error;
   }
 };
 
 module.exports = connectDB;
-

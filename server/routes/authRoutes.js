@@ -1,11 +1,14 @@
-
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+
 const User = require("../models/User");
+const verifyToken = require("../middleware/authMiddleware");
+const authorizeRoles = require("../middleware/roleMiddleware");
 
 const router = express.Router();
 
+// Create JWT
 const createToken = (user) =>
   jwt.sign(
     { userId: user._id.toString() },
@@ -27,7 +30,8 @@ router.post("/register", async (req, res) => {
       password.length < 8
     ) {
       return res.status(400).json({
-        message: "Enter a valid name and email; password must be at least 8 characters.",
+        message:
+          "Enter a valid name and email; password must be at least 8 characters.",
       });
     }
 
@@ -49,6 +53,7 @@ router.post("/register", async (req, res) => {
       name: name.trim(),
       email: normalizedEmail,
       password: hashedPassword,
+      // Role is automatically employee
     });
 
     const token = createToken(user);
@@ -60,6 +65,7 @@ router.post("/register", async (req, res) => {
         id: user._id,
         name: user.name,
         email: user.email,
+        role: user.role,
       },
     });
   } catch (error) {
@@ -70,6 +76,7 @@ router.post("/register", async (req, res) => {
     }
 
     console.error("Register error:", error.message);
+
     return res.status(500).json({
       message: "Internal server error",
     });
@@ -114,14 +121,71 @@ router.post("/login", async (req, res) => {
         id: user._id,
         name: user.name,
         email: user.email,
+        role: user.role,
       },
     });
   } catch (error) {
     console.error("Login error:", error.message);
+
     return res.status(500).json({
       message: "Internal server error",
     });
   }
 });
+
+// Get logged-in user
+router.get("/me", verifyToken, (req, res) => {
+  return res.status(200).json({
+    user: {
+      id: req.user._id,
+      name: req.user.name,
+      email: req.user.email,
+      role: req.user.role,
+    },
+  });
+});
+
+// Admin: Change another user's role
+router.patch(
+  "/users/:userId/role",
+  verifyToken,
+  authorizeRoles("admin"),
+  async (req, res) => {
+    try {
+      const { role } = req.body;
+
+      const allowedRoles = ["admin", "manager", "employee"];
+
+      if (!allowedRoles.includes(role)) {
+        return res.status(400).json({
+          message: "Invalid role.",
+        });
+      }
+
+      const user = await User.findByIdAndUpdate(
+        req.params.userId,
+        { role },
+        { new: true, runValidators: true }
+      ).select("-password");
+
+      if (!user) {
+        return res.status(404).json({
+          message: "User not found.",
+        });
+      }
+
+      return res.status(200).json({
+        message: "User role updated successfully.",
+        user,
+      });
+    } catch (error) {
+      console.error("Role update error:", error.message);
+
+      return res.status(500).json({
+        message: "Internal server error.",
+      });
+    }
+  }
+);
 
 module.exports = router;
